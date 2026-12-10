@@ -493,11 +493,10 @@ def ocr_test(request: Request, name: str = "approval.mp4"):
 def home(request: Request):
     u = me(request)
     if not u:
-        def role(key, ic, title, text, btn):
-            return (f'<div class="card role-card"><h2>{ui.icon(ic, 20)}{title}</h2>'
-                    f'<p class="muted">{text}</p><a class="btn" href="/enter/{key}">{btn}{ui.icon("arrow-right", 16)}</a></div>')
+        def role(href, title, text, btn, cls="secondary"):
+            return f'<li><h2>{title}</h2><p>{text}</p><a class="btn {cls}" href="{href}">{btn}</a></li>'
         sample = (
-            '<div class="sample-stage"><aside class="sample" aria-label="Example of a BrandGuard result">'
+            '<aside class="sample" aria-label="Example of a BrandGuard result">'
             '<p class="sample-tag">Example result, from the demo data</p>'
             '<p class="sample-copy">&ldquo;Book Demo Heights in Wakad, Pune: 2 BHK at 1.3 crore with '
             '<mark>guaranteed returns</mark>, hurry!&rdquo;</p>'
@@ -508,30 +507,22 @@ def home(request: Request):
             '<dt>Why it matters</dt><dd>It is on the banned-claims list.</dd>'
             '<dt>What to do</dt><dd>Remove or rephrase this claim.</dd></dl></div>'
             '<p class="sample-foot">Every result also lists what was <b>not</b> checked. An approval gets an ID and a file fingerprint.</p>'
-            '</aside></div>')
+            '</aside>')
         body = f"""
         <div class="land-top"><div class="land-hero"><h1>Brand governance before publish</h1>
         <p class="page-desc">BrandGuard checks marketing content against your approved facts and brand rules before it goes live.
         It explains each problem, suggests a fix, and sends anything it is unsure about to a person.
         Nothing is approved on a guess.</p></div>{sample}</div>
-        <div class="cols-2 u-mb28">
-          <div class="card role-card"><h2>{ui.icon("building", 20)}Set up your company</h2>
-            <p class="muted">Create a company account, add your brand rules and projects, then invite channel partners, freelancers and agencies.</p>
-            <a class="btn" href="/signup">Create company account{ui.icon("arrow-right", 16)}</a></div>
-          <div class="card role-card"><h2>{ui.icon("users", 20)}Sign in</h2>
-            <p class="muted">Already have an account, or an invite link from a company? Sign in or open the link you were sent.</p>
-            <a class="btn secondary" href="/login">Sign in{ui.icon("arrow-right", 16)}</a></div>
-        </div>
-        <p class="sec-title">Or try the demo with a ready-made role</p>
-        <div class="cols-3">
-          {role("admin", "shield", "Builder / Brand Manager",
-                "Rules, facts, Risk Radar insights, Guideline Health, queue decisions.",
-                "Enter as Builder")}
-          {role("partner", "upload", "Channel Partner",
-                "Paste copy or upload — see Risk Radar, claim provenance and fix suggestions.", "Enter as Partner")}
-          {role("freelancer", "pen", "Freelancer",
-                "Works with two companies under one login and switches between them.", "Enter as Freelancer")}
-        </div>
+        <ul class="roles">
+          {role("/signup", "Set up your company", "Add your brand rules and projects, then invite channel partners, freelancers and agencies.", "Create company account", "")}
+          {role("/login", "Sign in", "For existing accounts and invite links.", "Sign in")}
+        </ul>
+        <h2 class="sec-title">Try the demo with a ready-made role</h2>
+        <ul class="roles">
+          {role("/enter/admin", "Builder / Brand Manager", "Rules, facts, insights and queue decisions.", "Enter as Builder")}
+          {role("/enter/partner", "Channel Partner", "Paste copy or upload, then read the findings and suggested fixes.", "Enter as Partner")}
+          {role("/enter/freelancer", "Freelancer", "One login for two companies, with a switcher between them.", "Enter as Freelancer")}
+        </ul>
         <p class="u-mt20"><a href="/test-audio">Demo files for evaluators</a></p>
         <p class="muted u-mt12">Demo roles are shared sample accounts with fictional data. Real accounts are separate.</p>"""
         return page("Welcome", body)
@@ -572,14 +563,8 @@ def submitter_dash(request, u):
     approved = sum(n[s] for s in APPROVED_STATUSES)
     rejected = sum(n[s] for s in REJECTED_STATUSES)
     in_review = n["SUPERVISION"] + n["DISPUTED"] + n["NEEDS_CONFIRMATION"]
-    first = u["name"].split(" (")[0].split()[0]
     multi = len(user_brands(u)) > 1
 
-    welcome = f"""<section class="card welcome" aria-labelledby="wl"><div class="card-head"><h2 id="wl">Welcome, {e(first)}</h2>
-      <button type="button" class="btn secondary sm" data-dismiss="creator">Dismiss</button></div>
-      <p>Paste copy or upload a video, poster or document, and BrandGuard checks it against {e(cname)}'s approved prices and rules before it is published.
-      Uncertain cases are sent to a person, so you always get a clear answer.</p>
-      <ol class="steps"><li>Submit content</li><li>Analyze content</li><li>Review findings</li><li>Resolve issues</li><li>Receive a decision</li></ol></section>"""
     attn = ""
     if n["REJECTED"] + n["BLOCKED"]:
         attn = ui.alert(f'{count_of(n["REJECTED"] + n["BLOCKED"], "submission")} rejected. Open them to see what to fix. '
@@ -589,22 +574,20 @@ def submitter_dash(request, u):
              if multi else "")
     body = (ui.page_header("My Dashboard", f"Your submissions for {e(cname)}.",
                            f'<a class="btn" href="/submit">{ui.icon("upload", 16)}Submit content</a>')
-            + '<div class="stack">' + welcome + attn + scope
+            + '<div class="stack">' + attn + scope
             + '<div class="stats">'
-            + ui.stat("Submissions", len(mine), "All time", "/reviews", "hero")
+            + ui.stat("Submissions", len(mine), "All time", "/reviews")
             + ui.stat("In review", in_review, "Waiting for a person", "/reviews?status=supervision", "warn")
             + ui.stat("Approved", approved, "", "/reviews?status=approved", "ok")
             + ui.stat("Rejected", rejected, "Fix and resubmit, or dispute", "/reviews?status=rejected", "bad")
             + '</div>'
-            + '<div class="bento">'
-            + '<div class="span-8">' + ui.card("Recent submissions",
+            + ui.card("Recent submissions",
                       sub_table(mine[:5], show_user=False, label="Recent submissions", compact=True) if mine else
                       ui.empty("No submissions yet", f"Check your first piece of content for {e(cname)}. Pasting copy takes seconds.",
                                '<a class="btn" href="/submit">Submit content</a>'),
-                      actions='<a href="/reviews">View all</a>' if len(mine) > 5 else "") + '</div>'
-            + '<div class="span-4">' + ui.card("Your results", status_donut(n, "Your results by outcome")) + '</div>'
-            + '<div class="span-12">' + ui.card("Last 7 days", week_bars(mine), "Content you submitted per day.") + '</div>'
-            + '</div></div>')
+                      actions='<a href="/reviews">View all</a>' if len(mine) > 5 else "")
+            + ui.card("Last 7 days", week_bars(mine), "Content you submitted per day.")
+            + '</div>')
     return page("My Dashboard", body, u, "overview", [], request)
 
 
@@ -693,8 +676,7 @@ def submit_form(request: Request):
     body = (ui.page_header("Submit Content for Review",
                            "BrandGuard checks videos, posters, documents, pages and pasted copy against the brand's approved "
                            "facts and rules. Anything uncertain goes to a person for a decision.")
-            + ui.alert("Pasted copy is checked in seconds. A video usually takes 1–3 minutes.", "info")
-            + '<details class="muted note-disclosure"><summary>Why can a video take a few minutes?</summary>'
+            + '<details class="muted note-disclosure"><summary>Copy takes seconds, video takes 1–3 minutes. Why?</summary>'
               '<p>For a video, BrandGuard turns the speech into text and reads the text on screen frame by frame, then checks '
               'every claim. Keep the page open until '
               'the result appears. Short videos (under 15 seconds) are quickest.</p></details>'
@@ -708,11 +690,11 @@ def submit_form(request: Request):
               <div id="panel-file" role="tabpanel" aria-labelledby="tab-file" hidden>{file_form}</div>
               <div id="panel-link" role="tabpanel" aria-labelledby="tab-link" hidden>{link_form}</div>""")
             + '</div><div>'
-            + ui.card("What happens next", f"""<ol class="muted u-list">
-              <li>{ui.icon("radar", 14)} <b>Brand Risk Radar</b> summarises the findings across claims, tone, facts, visual, accessibility and confidentiality.</li>
-              <li>{ui.icon("git-branch", 14)} <b>Claim provenance</b> maps each claim to an approved fact.</li>
-              <li>{ui.icon("wand", 14)} <b>Suggested wording</b> shows a compliant way to say it, where one can be made safely.</li>
-              <li>{ui.icon("shield", 14)} Uncertain items go to a person — nothing is approved just because it uploaded.</li></ol>""")
+            + ui.card("What happens next", """<ol class="muted u-list">
+              <li><b>Brand Risk Radar</b> summarises findings on claims, tone, facts, visuals, accessibility and confidentiality.</li>
+              <li><b>Claim provenance</b> maps each claim to an approved fact.</li>
+              <li><b>Suggested wording</b> shows a compliant way to say it, where one can be made safely.</li>
+              <li>Uncertain items go to a person. Nothing is approved just because it uploaded.</li></ol>""")
             + '</div></div>')
     return page("Submit Content", body, u, "submit", [("Submit Content", None)], request)
 
@@ -2256,7 +2238,7 @@ def list_view(request, mode):
                               "Every submission and its current status." if admin else "Every video you have submitted for the selected company.",
                               "" if admin else '<a class="btn" href="/submit">Submit content</a>')
         crumbs, active = [("All Reviews" if admin else "My Submissions", None)], "reviews"
-    return page(("Review Queue" if mode == "queue" else "Reviews"), head + ui.card("", toolbar + listing), u, active, crumbs, request)
+    return page(("Review Queue" if mode == "queue" else "Reviews"), head + toolbar + listing, u, active, crumbs, request)
 
 
 @app.get("/queue", response_class=HTMLResponse)
@@ -2452,18 +2434,11 @@ def admin_dash(request, u):
     recent = q("""SELECT a.* FROM audit a LEFT JOIN submissions s ON s.id=a.sub_id
                   WHERE s.brand_id=? OR a.brand_id=? ORDER BY a.id DESC LIMIT 6""", (bid, bid))
 
-    welcome = f"""<section class="card welcome" aria-labelledby="wl"><div class="card-head"><h2 id="wl">Welcome to your compliance workspace</h2>
-      <button type="button" class="btn secondary sm" data-dismiss="builder">Dismiss</button></div>
-      <p>Creators submit videos for {e(brand["name"])}. BrandGuard checks them against your approved facts and rules, and sends
-      anything uncertain to you. Start with the Review Queue.</p>
-      <ol class="steps"><li>Review submissions</li><li>Examine evidence</li><li>Approve, reject, or request supervision</li><li>Record the decision</li></ol></section>"""
     setup = setup_checklist(u, brand)
-    if setup:
-        welcome = setup
     if queue:
         prio = sub_table(queue[:5], show_user=True, label="Priority reviews", compact=True)
     else:
-        prio = ui.empty("You are all caught up", "Nothing is waiting for a decision right now.")
+        prio = ui.empty("No decisions waiting", "Nothing is waiting for a decision right now.")
     if types:
         findings_chart = ui.hbars([(TYPE_LABEL.get(k, k), v) for k, v in types.most_common(5)])
         findings_note = (f'<p class="muted u-mt16">Disputes overturned: <b>{ovd.get("DISPUTE_OVERTURNED", 0)}</b> &middot; '
@@ -2475,16 +2450,15 @@ def admin_dash(request, u):
     body = (ui.page_header("Compliance Overview",
                            f"Review activity for {e(brand['name'])}. Pending decisions are listed first.",
                            f'<a class="btn" href="/queue">{ui.icon("inbox", 16)}Review Queue ({len(queue)})</a>')
-            + '<div class="stack">' + welcome
+            + '<div class="stack">' + setup
             + '<div class="stats">'
-            + ui.stat("Awaiting review", len(queue), f"{n['SUPERVISION']} supervision, {n['DISPUTED']} disputed", "/queue", "hero")
+            + ui.stat("Awaiting review", len(queue), f"{n['SUPERVISION']} supervision, {n['DISPUTED']} disputed", "/queue")
             + ui.stat("Supervision required", n["SUPERVISION"], "BrandGuard was unsure", "/queue?status=supervision", "warn")
             + ui.stat("Approved", approved, "Auto and reviewer approvals", "/reviews?status=approved", "ok")
             + ui.stat("Rejected", rejected, "", "/reviews?status=rejected", "bad")
             + '</div>'
             + '<div class="bento">'
-            + '<div class="span-8">' + ui.card("Priority reviews", prio, actions='<a href="/queue">Open queue</a>' if queue else "") + '</div>'
-            + '<div class="span-4">' + ui.card("Decisions", status_donut(n, "Decisions by outcome")) + '</div>'
+            + '<div class="span-12">' + ui.card("Priority reviews", prio, actions='<a href="/queue">Open queue</a>' if queue else "") + '</div>'
             + '<div class="span-4">' + ui.card("Last 7 days", week_bars(allrows), "Submissions received per day.") + '</div>'
             + '<div class="span-4">' + ui.card("Most common findings", findings_chart + findings_note,
                                               actions='<a href="/admin/insights">Open insights</a>') + '</div>'
