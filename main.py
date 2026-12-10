@@ -365,25 +365,26 @@ def lang_attr(text, rep=None):
     return ""
 
 
-def week_bars(rows):
-    """Submissions per day for the last 7 days, from real created_at stamps (oldest first)."""
+def timeline_card(request, rows, path):
+    """Submissions and rejections per day, from real created_at stamps."""
     from datetime import date, timedelta
-    today = date.today()
-    days = [today - timedelta(days=i) for i in range(6, -1, -1)]
-    per = Counter((r["created_at"] or "")[:10] for r in rows)
-    return ui.vbars([(d.strftime("%a"), per.get(d.isoformat(), 0), d == today) for d in days])
+    span = 30 if request.query_params.get("days") == "30" else 7
+    days = [date.today() - timedelta(days=i) for i in range(span - 1, -1, -1)]
+    every = Counter((r["created_at"] or "")[:10] for r in rows)
+    bad = Counter((r["created_at"] or "")[:10] for r in rows if r["status"] in REJECTED_STATUSES)
+    labels = [d.strftime("%a" if span == 7 else "%d %b") for d in days]
+    toggle = "".join(f'<a href="{path}?days={k}"{" aria-current=true" if k == span else ""}>{k} days</a>' for k in (7, 30))
+    chart = ui.line_chart(labels, [("Submitted", [every[d.isoformat()] for d in days], "s-main"),
+                                   ("Rejected", [bad[d.isoformat()] for d in days], "s-bad")], f"Last {span} days")
+    return ui.card("Submission timeline", chart, actions=f'<nav class="segments" aria-label="Timeline range">{toggle}</nav>')
 
 
-def status_donut(counts, label):
-    """Approved / rejected / waiting for a person / other, as a ring with a legend."""
-    appr = sum(counts[s] for s in APPROVED_STATUSES)
-    rej = sum(counts[s] for s in REJECTED_STATUSES)
-    wait = counts["SUPERVISION"] + counts["DISPUTED"] + counts["NEEDS_CONFIRMATION"]
-    other = max(sum(counts.values()) - appr - rej - wait, 0)
-    parts = [("Approved", appr, "ok"), ("Rejected", rej, "bad"), ("With a person", wait, "warn")]
-    if other:
-        parts.append(("Other", other, "neutral"))
-    return ui.donut(parts, "submissions", label)
+def latest_highlight(kind, rows, statuses, empty, tone=""):
+    """Highlight for the newest submission in `statuses` (rows are newest first)."""
+    r = next((r for r in rows if r["status"] in statuses), None)
+    if not r:
+        return ui.highlight(kind, empty, "Nothing to open yet", "/reviews", tone)
+    return ui.highlight(kind, r["filename"] or "Untitled", f'#{r["id"]} by {r["uname"]}', f'/s/{r["id"]}', tone)
 
 
 def count_of(n, word):
@@ -412,7 +413,7 @@ def sub_table(rows, show_user=True, label="Submissions", review_label="Review", 
         fname = e(r["filename"] or "Untitled")
         cells = [f'<a href="/s/{r["id"]}"><b>#{r["id"]}</b></a>{link}<span class="trunc" title="{fname}">{fname}</span>']
         if show_user:
-            cells.append(e(r["uname"]))
+            cells.append(ui.avatar(r["uname"]) + e(r["uname"]))
         n = f'{count_of(rep.get("flags", 0), "violation")}, {rep.get("supervision", 0)} to check'
         cells += ([] if compact else [e(r["bname"])]) + [f'<span class="muted">{e(r["created_at"])}</span>',
                   f'{risk_badge(rep)}<br><span class="muted">{n}</span>', ui.chip(r["status"]),
@@ -581,12 +582,16 @@ def submitter_dash(request, u):
             + ui.stat("Approved", approved, "", "/reviews?status=approved", "ok")
             + ui.stat("Rejected", rejected, "Fix and resubmit, or dispute", "/reviews?status=rejected", "bad")
             + '</div>'
+            + '<div class="board">' + timeline_card(request, mine, "/") + '<div class="hl-col">'
+            + latest_highlight("Latest rejection", mine, REJECTED_STATUSES, "No rejections", "bad")
+            + latest_highlight("Waiting for a person", mine, QUEUE_STATUSES, "Nothing in review", "dark")
+            + latest_highlight("Latest approval", mine, APPROVED_STATUSES, "No approvals yet")
+            + '</div></div>'
             + ui.card("Recent submissions",
                       sub_table(mine[:5], show_user=False, label="Recent submissions", compact=True) if mine else
                       ui.empty("No submissions yet", f"Check your first piece of content for {e(cname)}. Pasting copy takes seconds.",
                                '<a class="btn" href="/submit">Submit content</a>'),
                       actions='<a href="/reviews">View all</a>' if len(mine) > 5 else "")
-            + ui.card("Last 7 days", week_bars(mine), "Content you submitted per day.")
             + '</div>')
     return page("My Dashboard", body, u, "overview", [], request)
 
@@ -2086,7 +2091,14 @@ def view_submission(request: Request, sid: int):
                         f'Next in queue (#{nx[0]["id"]}){ui.icon("arrow-right", 16)}</a>')
     body = (ui.page_header(f"Submission #{sid}", e(s["filename"] or ""),
                            f'<a class="btn secondary" href="/reviews">{ui.icon("list", 16)}Back to list</a>' + nxt_link)
-            + '<div class="stack">' + summary + notes + confirm + actions + findings_card + ai_card + radar_card
+            + '<div class="stack"><div class="stats record">'
+            + ui.stat("Status", ui.chip(s["status"]))
+            + ui.stat("Submitted", e(s["created_at"] or ""))
+            + ui.stat("Creator", ui.avatar(s["uname"]) + e(s["uname"]))
+            + ui.stat("Company", ui.avatar(s["bname"]) + e(s["bname"]))
+            + '</div>' + summary + notes + confirm
+            + '<div class="split"><div class="stack">' + findings_card + '</div><div class="stack rail">'
+            + actions + ai_card + radar_card + '</div></div>'
             + ui.disclosure("Evidence and history",
                             '<div class="cols"><div class="stack">' + details + extra + claim_graph + transcript
                             + '</div><div class="stack">' + claims_card + audit + '</div></div>',
@@ -2457,12 +2469,18 @@ def admin_dash(request, u):
             + ui.stat("Approved", approved, "Auto and reviewer approvals", "/reviews?status=approved", "ok")
             + ui.stat("Rejected", rejected, "", "/reviews?status=rejected", "bad")
             + '</div>'
+            + '<div class="board">' + timeline_card(request, allrows, "/") + '<div class="hl-col">'
+            + latest_highlight("Next decision", queue[::-1], QUEUE_STATUSES, "Queue is clear", "dark")
+            + latest_highlight("Latest rejection", allrows, REJECTED_STATUSES, "No rejections", "bad")
+            + (ui.highlight("Most common finding", TYPE_LABEL.get(types.most_common(1)[0][0], types.most_common(1)[0][0]),
+                            count_of(types.most_common(1)[0][1], "occurrence"), "/admin/insights") if types else
+               ui.highlight("Most common finding", "No findings yet", "Appears after reviews", "/admin/insights"))
+            + '</div></div>'
             + '<div class="bento">'
             + '<div class="span-12">' + ui.card("Priority reviews", prio, actions='<a href="/queue">Open queue</a>' if queue else "") + '</div>'
-            + '<div class="span-4">' + ui.card("Last 7 days", week_bars(allrows), "Submissions received per day.") + '</div>'
-            + '<div class="span-4">' + ui.card("Most common findings", findings_chart + findings_note,
+            + '<div class="span-6">' + ui.card("Most common findings", findings_chart + findings_note,
                                               actions='<a href="/admin/insights">Open insights</a>') + '</div>'
-            + '<div class="span-4">' + ui.card("Recent activity", timeline_html(recent), actions='<a href="/audit">Full audit trail</a>') + '</div>'
+            + '<div class="span-6">' + ui.card("Recent activity", timeline_html(recent), actions='<a href="/audit">Full audit trail</a>') + '</div>'
             + '</div></div>')
     return page("Overview", body, u, "overview", [], request)
 

@@ -33,21 +33,20 @@ spacing:
 
 ## Brief
 
-Creators and company reviewers checking marketing content daily; mostly they read a verdict, fix findings, or decide a queue item. Dense, calm, tool-like. References: Linear, GitHub pull request review, Stripe Dashboard.
+Creators and company reviewers checking marketing content daily; mostly they read a verdict, fix findings, or decide a queue item.
+Soft panelled governance dashboard, following the user's reference (a risk-management dashboard on Dribbble).
 
-All values live as CSS variables at the top of `CSS` in `ui.py`. Rules below use only those.
+All values live as CSS variables at the top of `CSS` in `ui.py`.
 
 ## Rules
 
-- **One accent** (blue): main action, current place, links. Green, amber and red mean a verdict, always with an icon and a word.
-- **Neutrals** are cool slate. Dark theme has its own values (`:root[data-theme="dark"]`, repeated for the system preference).
-- **Type:** Source Sans 3 with Devanagari fallback; system monospace for IDs and fingerprints. Sizes 12, 14, 16, 20, 28 and 40 (landing headline only). Weights 400, 600, 700. Tabular numerals for data.
-- **Layout:** sections are separated by a rule and space. Borders go round tables, inputs, dialogs, the decision panel and the landing sample only. No card inside a card.
-- **Figures:** one four-column strip, not tiles.
-- **Controls:** 36px (28px small); 44px on touch screens. Visible focus ring.
-- **Shape and depth:** radii 4, 6, 8px; shadow only on dialogs, toasts and the tour.
-- **Motion:** 150ms for hover and press, 240ms for drawer and dialog; off under reduced motion.
-- **Copy:** short and specific, no greetings or exclamation marks.
+- **Black pill** marks the current page, selected tab and main action (light pill in dark mode). **Indigo** is data and links. Green, amber and red mean a verdict.
+- **Panels:** white, 1px line, 16px radius, on a tinted canvas. No panel inside a panel.
+- **Dashboard:** figure strip, timeline beside a column of three highlights, then the table.
+- **Result page:** record strip, verdict, findings beside a rail for actions and risk.
+- **Type:** Poppins (covers Devanagari). Sizes 12, 13, 15, 18, 24. Weights 400, 500, 600.
+- **Charts** show real counts only, with a text equivalent.
+- **Motion:** 150ms and 240ms; off under reduced motion. Controls are 44px on touch screens.
 
 ## Don't
 
